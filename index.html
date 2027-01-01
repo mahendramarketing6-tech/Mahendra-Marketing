@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mahendra Marketing — Daily Delivery & Collection Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              900: '#0b192c',
+              800: '#102542',
+              700: '#1b3b66',
+              600: '#25528d',
+              50: '#f0f5fc',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f3f6fa;
+      -webkit-tap-highlight-color: transparent;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .pb-safe { padding-bottom: calc(5.2rem + env(safe-area-inset-bottom, 0px)); }
+    .bottom-nav-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter { animation: slideUpFade 0.25s ease-out forwards; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in { animation: fadeIn 0.15s ease-out forwards; }
+  </style>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="bg-brand-900 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-xl font-bold tracking-tight truncate">Mahendra Marketing</h1>
+            <span id="syncStatusPill" onclick="syncNow()" title="Tap to sync now"
+              class="cursor-pointer inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-all">
+              <span id="syncStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="syncStatusText">Syncing...</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-300 truncate">Daily Delivery &amp; Collection Tracker</p>
+        </div>
+      </div>
+
+      <div class="flex items-center bg-slate-800/90 p-1 rounded-full border border-slate-700 shrink-0" role="group" aria-label="Mode switch">
+        <button id="btnModeStaff" onclick="requestModeSwitch('staff')" class="px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold transition-all bg-white text-brand-900 shadow-sm">
+          Staff
+        </button>
+        <button id="btnModeOwner" onclick="requestModeSwitch('owner')" class="px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold transition-all text-slate-300 hover:text-white flex items-center gap-1">
+          Owner
+        </button>
+      </div>
+    </div>
+
+    <div class="hidden sm:block border-t border-slate-800 bg-brand-800/60">
+      <div class="max-w-3xl mx-auto px-4 flex gap-1">
+        <button data-tab="entry" onclick="switchTab('entry')" class="tab-btn-top px-4 py-2.5 text-sm font-semibold border-b-2 border-white text-white transition-colors">Entry</button>
+        <button data-tab="expenses" onclick="switchTab('expenses')" class="tab-btn-top px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-300 hover:text-white transition-colors">Exp, Pay &amp; Cash</button>
+        <button data-tab="ledger" onclick="switchTab('ledger')" class="tab-btn-top px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-300 hover:text-white transition-colors">Ledger</button>
+        <button data-tab="summary" onclick="switchTab('summary')" class="tab-btn-top px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-300 hover:text-white transition-colors">Summary</button>
+        <button data-tab="settings" onclick="switchTab('settings')" class="tab-btn-top px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-300 hover:text-white transition-colors flex items-center gap-1.5">
+          Settings
+          <span id="ownerBadgeTop" class="hidden text-[10px] bg-amber-400 text-slate-900 px-1.5 py-0.5 rounded font-bold">OWNER</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 pt-3 pb-safe">
+
+    <div class="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 mb-3 px-1 gap-2">
+      <div class="flex items-center gap-1.5 min-w-0 truncate">
+        <span id="modeIndicatorDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+        <span id="modeIndicatorText" class="font-medium text-slate-600">Staff Mode</span>
+        <span class="text-slate-300">•</span>
+        <span id="statsCountText" class="truncate">0 Parties · 0 Entries</span>
+      </div>
+      <button onclick="syncNow()" class="shrink-0 inline-flex items-center gap-1 text-brand-700 font-semibold hover:underline">
+        Sync Now
+      </button>
+    </div>
+
+    <!-- ==================== TAB 1: ENTRY FORM ==================== -->
+    <section id="tab-entry" class="tab-panel space-y-4">
+      <div id="lastSavedBanner" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 fade-in">
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-emerald-800">Entry Saved &amp; Synced to Cloud!</p>
+          <p id="lastSavedDetails" class="text-[11px] text-emerald-700 truncate"></p>
+        </div>
+        <button type="button" onclick="shareLastSavedWhatsApp()" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all">
+          Share on WhatsApp
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+          <div>
+            <h2 id="entryFormTitle" class="text-base font-bold text-slate-900">New Entry</h2>
+            <p class="text-xs text-slate-500">Record a delivery or payment collection</p>
+          </div>
+          <button type="button" id="cancelEditBtn" onclick="cancelEditEntry()" class="hidden text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200">
+            Cancel Edit
+          </button>
+        </div>
+
+        <form id="entryForm" onsubmit="handleSaveEntry(event)" class="p-4 sm:p-5 space-y-4">
+          <input type="hidden" id="editingEntryId" value="" />
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="entryDate" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Date</label>
+              <input id="entryDate" type="date" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-600" />
+            </div>
+            <div>
+              <label for="entryInvoice" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Invoice No.</label>
+              <input id="entryInvoice" type="text" placeholder="INV-105" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600" />
+            </div>
+          </div>
+
+          <!-- Area Column with None Option -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5 gap-2">
+              <label for="entryArea" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Area</label>
+              <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-brand-700 cursor-pointer select-none">
+                <input id="filterPartyByArea" type="checkbox" onchange="onAreaFilterToggle()" class="rounded border-slate-300 text-brand-600 focus:ring-brand-600 w-3.5 h-3.5" />
+                Filter parties by selected Area
+              </label>
+            </div>
+            <select id="entryArea" onchange="onEntryAreaChange()" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-600">
+              <option value="None">None</option>
+            </select>
+          </div>
+
+          <!-- Searchable Party Name -->
+          <div class="relative" id="partyComboboxContainer">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="entryPartySearch" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Party Name</label>
+              <span id="partyCountHint" class="text-[11px] text-slate-400 font-medium">Tap to type &amp; search</span>
+            </div>
+            <div class="relative">
+              <input id="entryPartySearch" type="text" autocomplete="off" inputmode="text" enterkeyhint="search"
+                placeholder="Type party name (opens phone keyboard)..."
+                onfocus="onPartyInputFocus()"
+                oninput="filterPartyDropdown()"
+                required
+                class="w-full pl-3 pr-9 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600" />
+              <button type="button" id="clearPartyBtn" onclick="clearPartySelection()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-full">×</button>
+            </div>
+            <input type="hidden" id="entryPartyId" />
+            <div id="partyDropdown" class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-64 overflow-y-auto fade-in"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="entryStaff" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Staff / Delivery Boy</label>
+                <span class="text-[11px] text-slate-400">Optional</span>
+              </div>
+              <select id="entryStaff" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-600"></select>
+            </div>
+
+            <div>
+              <label for="entryAmount" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Amount (₹)</label>
+              <div class="relative">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-bold text-sm">₹</span>
+                <input id="entryAmount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" required class="w-full pl-8 pr-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600" />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Payment Mode</label>
+            <input type="hidden" id="entryPaymentMode" value="Cash" />
+            <div class="grid grid-cols-5 gap-2">
+              <button type="button" data-mode="Cash" onclick="selectPaymentMode('Cash')" class="pay-mode-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-brand-900 text-white border-brand-900 shadow-sm">Cash</button>
+              <button type="button" data-mode="UPI" onclick="selectPaymentMode('UPI')" class="pay-mode-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-50">UPI</button>
+              <button type="button" data-mode="Cheque" onclick="selectPaymentMode('Cheque')" class="pay-mode-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-50">Cheque</button>
+              <button type="button" data-mode="Credit" onclick="selectPaymentMode('Credit')" class="pay-mode-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-50">Credit</button>
+              <button type="button" data-mode="Bank" onclick="selectPaymentMode('Bank')" class="pay-mode-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-50">Bank</button>
+            </div>
+          </div>
+
+          <div id="bankFieldsContainer" class="hidden grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80 fade-in">
+            <div>
+              <label for="entryBank" class="block text-[11px] font-bold uppercase tracking-wider text-brand-700 mb-1.5">Company Bank Account</label>
+              <select id="entryBank" class="w-full px-3 py-2.5 rounded-xl border border-blue-200 bg-white text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-600"></select>
+            </div>
+            <div>
+              <label for="entryRefNo" id="entryRefLabel" class="block text-[11px] font-bold uppercase tracking-wider text-brand-700 mb-1.5">Cheque / UTR No.</label>
+              <input id="entryRefNo" type="text" placeholder="Enter Cheque or UTR No." class="w-full px-3 py-2.5 rounded-xl border border-blue-200 bg-white text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600" />
+            </div>
+          </div>
+
+          <div>
+            <label for="entryNotes" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Remarks / Notes</label>
+            <textarea id="entryNotes" rows="2" placeholder="Optional delivery or payment notes..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600 resize-none"></textarea>
+          </div>
+
+          <button type="submit" id="saveEntryBtn" class="w-full py-3.5 rounded-xl bg-brand-900 hover:bg-brand-800 active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all">
+            <span id="saveEntryBtnText">Save Entry</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: EXPENSES, PAYMENT & CASH ==================== -->
+    <section id="tab-expenses" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 bg-rose-50/70">
+          <h2 class="text-base font-bold text-slate-900">Expenses, Payment &amp; Advance Cash</h2>
+          <p class="text-xs text-slate-500">Record daily expenses, supplier/staff payments, or advance cash given</p>
+        </div>
+
+        <form id="expenseForm" onsubmit="handleSaveExpense(event)" class="p-4 sm:p-5 space-y-3.5">
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Entry Type</label>
+            <input type="hidden" id="expType" value="Expense" />
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-exptype="Expense" onclick="selectExpType('Expense')" class="exp-type-btn py-2 rounded-xl text-xs font-bold border transition-all bg-rose-600 text-white border-rose-600 shadow-sm">Expense</button>
+              <button type="button" data-exptype="Payment" onclick="selectExpType('Payment')" class="exp-type-btn py-2 rounded-xl text-xs font-bold border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-50">Payment</button>
+              <button type="button" data-exptype="Advance Cash" onclick="selectExpType('Advance Cash')" class="exp-type-btn py-2 rounded-xl text-xs font-bold border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-50">Advance Cash</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="expDate" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Date</label>
+              <input id="expDate" type="date" onchange="renderExpensesAndDenom()" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-rose-500" />
+            </div>
+            <div>
+              <label for="expMode" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Mode</label>
+              <select id="expMode" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-rose-500">
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI / PhonePe</option>
+                <option value="Bank">Bank / NEFT</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="expCategory" id="expCategoryLabel" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Category</label>
+              <select id="expCategory" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-rose-500">
+                <option value="Fuel / Diesel">Fuel / Diesel</option>
+                <option value="Vehicle Repair">Vehicle Repair / Maintenance</option>
+                <option value="Staff Tea / Bata">Staff Tea / Bata</option>
+                <option value="Loading / Unloading">Loading / Unloading</option>
+                <option value="Office / Rent">Office / Rent / EB</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label for="expAmount" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Amount (₹)</label>
+              <input id="expAmount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-bold focus:outline-none focus:ring-2 focus:ring-rose-500" />
+            </div>
+          </div>
+
+          <div>
+            <label for="expNote" id="expNoteLabel" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Paid To / Details</label>
+            <input id="expNote" type="text" placeholder="e.g. Delivery boy name, vendor, reason..." class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+          </div>
+
+          <button type="submit" id="expSubmitBtn" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition-all">
+            + Save Expense
+          </button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-900">Outflow List (<span id="expListDateLabel">Range</span>)</h3>
+          <span id="expTotalBadge" class="text-xs font-extrabold text-rose-600">₹0</span>
+        </div>
+        <div id="expensesList" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: LEDGER ==================== -->
+    <section id="tab-ledger" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Entry Ledger</h2>
+            <p id="ledgerScopeNote" class="text-[11px] text-slate-400">Showing today's entries in Staff mode</p>
+          </div>
+          <span id="ledgerCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">0</span>
+        </div>
+        <input id="ledgerSearch" type="text" oninput="renderLedger()" placeholder="Search party, invoice, ref, notes..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-600" />
+      </div>
+      <div id="ledgerList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 4: SUMMARY ==================== -->
+    <section id="tab-summary" class="tab-panel hidden space-y-4">
+      <div class="bg-brand-900 text-white rounded-2xl p-5 shadow-md">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-300">Total Collection</p>
+        <p id="kpiTotal" class="text-3xl font-extrabold mt-1 tracking-tight">₹0.00</p>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: SETTINGS ==================== -->
+    <section id="tab-settings" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
+        <h3 class="text-sm font-bold text-slate-900">Areas</h3>
+        <div class="flex gap-2">
+          <input id="newAreaName" type="text" placeholder="e.g. 7.Yeshwanthpur" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <button onclick="addArea()" class="px-4 py-2 rounded-xl bg-brand-900 text-white text-xs font-bold">+ Add</button>
+        </div>
+        <ul id="settingsAreasList" class="divide-y divide-slate-100"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MOBILE BOTTOM NAV ==================== -->
+  <nav class="sm:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-40 bottom-nav-safe">
+    <div class="grid grid-cols-5 h-16">
+      <button data-tab="entry" onclick="switchTab('entry')" class="tab-btn-bottom flex flex-col items-center justify-center text-brand-900 font-bold text-[10px]">Entry</button>
+      <button data-tab="expenses" onclick="switchTab('expenses')" class="tab-btn-bottom flex flex-col items-center justify-center text-slate-400 font-medium text-[10px]">Exp/Pay</button>
+      <button data-tab="ledger" onclick="switchTab('ledger')" class="tab-btn-bottom flex flex-col items-center justify-center text-slate-400 font-medium text-[10px]">Ledger</button>
+      <button data-tab="summary" onclick="switchTab('summary')" class="tab-btn-bottom flex flex-col items-center justify-center text-slate-400 font-medium text-[10px]">Summary</button>
+      <button data-tab="settings" onclick="switchTab('settings')" class="tab-btn-bottom flex flex-col items-center justify-center text-slate-400 font-medium text-[10px]">Settings</button>
+    </div>
+  </nav>
+
+  <!-- ==================== TOAST ==================== -->
+  <div id="toast" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-xl toast-enter">
+    <span id="toastMessage">Saved!</span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'mahendra_marketing_data_v1';
+    const FB_URL_KEY = 'mahendra_marketing_fb_url_v1';
+    const DEFAULT_FIREBASE_URL = 'https://mahendra-marketing-default-rtdb.firebaseio.com/';
+
+    let appData = {
+      pin: '1234',
+      areas: [],
+      parties: [],
+      staff: [],
+      banks: [],
+      entries: [],
+      expenses: [],
+      denominations: {}
+    };
+    let currentMode = 'staff';
+    let currentTab = 'entry';
+
+    function generateId() {
+      return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7));
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    function formatINR(num) {
+      const n = Number(num) || 0;
+      return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function getAreaName(id) {
+      if (id === 'None') return 'None';
+      return (appData.areas.find(x => x.id === id) || {}).name || '';
+    }
+
+    function populateEntryDropdowns() {
+      const areaSelect = document.getElementById('entryArea');
+      const prevArea = areaSelect.value;
+      const areaOptions = ['<option value="None">None</option>'].concat(
+        (appData.areas || []).map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`)
+      );
+      areaSelect.innerHTML = areaOptions.join('');
+      if (prevArea === 'None' || (appData.areas || []).some(a => a.id === prevArea)) {
+        areaSelect.value = prevArea;
+      } else {
+        areaSelect.value = 'None';
+      }
+    }
+
+    function selectExpType(type) {
+      document.getElementById('expType').value = type;
+      const catSelect = document.getElementById('expCategory');
+      const catLabel = document.getElementById('expCategoryLabel');
+      const noteLabel = document.getElementById('expNoteLabel');
+      const submitBtn = document.getElementById('expSubmitBtn');
+
+      document.querySelectorAll('.exp-type-btn').forEach(btn => {
+        const active = btn.dataset.exptype === type;
+        if (!active) {
+          btn.className = 'exp-type-btn py-2 rounded-xl text-xs font-bold border transition-all bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
+        } else if (type === 'Expense') {
+          btn.className = 'exp-type-btn py-2 rounded-xl text-xs font-bold border transition-all bg-rose-600 text-white border-rose-600 shadow-sm';
+        } else if (type === 'Payment') {
+          btn.className = 'exp-type-btn py-2 rounded-xl text-xs font-bold border transition-all bg-orange-600 text-white border-orange-600 shadow-sm';
+        } else {
+          btn.className = 'exp-type-btn py-2 rounded-xl text-xs font-bold border transition-all bg-purple-600 text-white border-purple-600 shadow-sm';
+        }
+      });
+
+      if (type === 'Expense') {
+        catLabel.textContent = 'Category';
+        noteLabel.textContent = 'Paid To / Details';
+        catSelect.innerHTML = `
+          <option value="Fuel / Diesel">Fuel / Diesel</option>
+          <option value="Vehicle Repair">Vehicle Repair / Maintenance</option>
+          <option value="Staff Tea / Bata">Staff Tea / Bata</option>
+          <option value="Loading / Unloading">Loading / Unloading</option>
+          <option value="Office / Rent">Office / Rent / EB</option>
+          <option value="Other">Other</option>`;
+        submitBtn.className = 'w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition-all';
+        submitBtn.textContent = '+ Save Expense';
+      } else if (type === 'Payment') {
+        catLabel.textContent = 'Payment For';
+        noteLabel.textContent = 'Supplier / Staff / Bill No.';
+        catSelect.innerHTML = `
+          <option value="Staff Salary">Staff Salary</option>
+          <option value="Supplier Payment">Supplier Payment</option>
+          <option value="Transport / Freight">Transport / Freight</option>
+          <option value="Party Refund">Party Refund</option>
+          <option value="EMI / Loan">EMI / Loan</option>
+          <option value="Other Payment">Other Payment</option>`;
+        submitBtn.className = 'w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition-all';
+        submitBtn.textContent = '+ Save Payment';
+      } else {
+        catLabel.textContent = 'Advance Given To';
+        noteLabel.textContent = 'Staff / Person Name & Note';
+        catSelect.innerHTML = `
+          <option value="Staff Advance">Staff Advance</option>
+          <option value="Delivery Boy Advance">Delivery Boy Advance</option>
+          <option value="Party Advance">Party Advance</option>
+          <option value="Driver Advance">Driver Advance</option>
+          <option value="Other Advance">Other Advance</option>`;
+        submitBtn.className = 'w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition-all';
+        submitBtn.textContent = '+ Save Advance Cash';
+      }
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      document.getElementById('statsCountText').textContent = `${appData.parties.length} Parties · ${appData.entries.length} Entries`;
+      const totalCol = (appData.entries || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      document.getElementById('kpiTotal').textContent = formatINR(totalCol);
+    }
+
+    function handleSaveEntry(e) {
+      e.preventDefault();
+      const area_id = document.getElementById('entryArea').value;
+      const party_name = document.getElementById('entryPartySearch').value.trim();
+      const amount = parseFloat(document.getElementById('entryAmount').value);
+      if (!party_name || isNaN(amount) || amount <= 0) return;
+
+      appData.entries.unshift({
+        id: generateId(),
+        date: document.getElementById('entryDate').value,
+        invoice_no: document.getElementById('entryInvoice').value.trim(),
+        area_id,
+        area_name: getAreaName(area_id),
+        party_name,
+        amount,
+        payment_mode: document.getElementById('entryPaymentMode').value,
+        notes: document.getElementById('entryNotes').value.trim()
+      });
+      saveLocal();
+      renderLedger();
+      document.getElementById('entryPartySearch').value = '';
+      document.getElementById('entryAmount').value = '';
+      showToast('Entry saved!');
+    }
+
+    function handleSaveExpense(e) {
+      e.preventDefault();
+      const type = document.getElementById('expType').value;
+      const category = document.getElementById('expCategory').value;
+      const amount = parseFloat(document.getElementById('expAmount').value);
+      if (isNaN(amount) || amount <= 0) return;
+
+      appData.expenses.unshift({
+        id: generateId(),
+        type,
+        date: document.getElementById('expDate').value,
+        mode: document.getElementById('expMode').value,
+        category,
+        amount,
+        note: document.getElementById('expNote').value.trim()
+      });
+      saveLocal();
+      renderExpensesAndDenom();
+      document.getElementById('expAmount').value = '';
+      document.getElementById('expNote').value = '';
+      showToast(`${type} saved!`);
+    }
+
+    function renderExpensesAndDenom() {
+      const list = appData.expenses || [];
+      const total = list.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+      document.getElementById('expTotalBadge').textContent = formatINR(total);
+      document.getElementById('expensesList').innerHTML = list.length
+        ? list.map(x => `<div class="px-4 py-2.5 flex justify-between text-xs"><span><strong>${escapeHtml(x.type)}</strong> · ${escapeHtml(x.category)}</span><span class="font-bold text-rose-600">- ${formatINR(x.amount)}</span></div>`).join('')
+        : '<div class="px-4 py-4 text-xs text-slate-400 text-center">No records yet.</div>';
+    }
+
+    function renderLedger() {
+      const q = (document.getElementById('ledgerSearch').value || '').trim().toLowerCase();
+      const list = (appData.entries || []).filter(e => !q || (e.party_name || '').toLowerCase().includes(q));
+      document.getElementById('ledgerCountBadge').textContent = String(list.length);
+      document.getElementById('ledgerList').innerHTML = list.length
+        ? list.map(e => `<div class="bg-white rounded-xl border border-slate-200 p-3 flex justify-between text-xs"><div><p class="font-bold">${escapeHtml(e.party_name)}</p><p class="text-slate-500">Area: ${escapeHtml(e.area_name || getAreaName(e.area_id) || 'None')} · ${escapeHtml(e.payment_mode)}</p></div><span class="font-extrabold">${formatINR(e.amount)}</span></div>`).join('')
+        : '<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-400">No entries</div>';
+    }
+
+    function addArea() {
+      const inp = document.getElementById('newAreaName');
+      const name = inp.value.trim();
+      if (!name) return;
+      appData.areas.push({ id: generateId(), name });
+      inp.value = '';
+      saveLocal();
+      populateEntryDropdowns();
+      renderSettingsAreas();
+    }
+
+    function renderSettingsAreas() {
+      document.getElementById('settingsAreasList').innerHTML = (appData.areas || []).map(a => `<li class="py-2 text-xs font-medium">${escapeHtml(a.name)}</li>`).join('');
+    }
+
+    function requestModeSwitch(mode) {
+      currentMode = mode;
+      document.getElementById('modeIndicatorText').textContent = mode === 'owner' ? 'Owner Mode' : 'Staff Mode';
+      document.getElementById('ownerBadgeTop').classList.toggle('hidden', mode !== 'owner');
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      if (tab === 'expenses') renderExpensesAndDenom();
+      if (tab === 'ledger') renderLedger();
+      if (tab === 'settings') renderSettingsAreas();
+    }
+
+    function selectPaymentMode(mode) {
+      document.getElementById('entryPaymentMode').value = mode;
+      document.querySelectorAll('.pay-mode-btn').forEach(b => {
+        b.className = b.dataset.mode === mode
+          ? 'pay-mode-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border bg-brand-900 text-white border-brand-900'
+          : 'pay-mode-btn py-2.5 rounded-xl text-xs sm:text-sm font-semibold border bg-white text-slate-700 border-slate-300';
+      });
+      const bankBox = document.getElementById('bankFieldsContainer');
+      bankBox.classList.toggle('hidden', !(mode === 'Cheque' || mode === 'UPI' || mode === 'Bank'));
+      bankBox.classList.toggle('grid', mode === 'Cheque' || mode === 'UPI' || mode === 'Bank');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) appData = { ...appData, ...JSON.parse(raw) };
+      } catch (_) {}
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('entryDate').value = today;
+      document.getElementById('expDate').value = today;
+      populateEntryDropdowns();
+      saveLocal();
+      renderExpensesAndDenom();
+      renderLedger();
+      document.getElementById('syncStatusText').textContent = 'Ready';
+    });
+  </script>
+</body>
+</html>
